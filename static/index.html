@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dựng lại quảng cáo</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c1e21; --muted:#65676b; --line:#d0d4da; --accent:#1877f2; --accent-text:#fff; --err:#c0392b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#18191a; --card:#242526; --text:#e4e6eb; --muted:#9a9da3; --line:#3e4042; --err:#ff7b6b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 20px; text-align: center; }
+  .drop { background:var(--card); border:2px dashed var(--line); border-radius:14px; min-height:240px; display:flex; align-items:center;
+          justify-content:center; text-align:center; color:var(--muted); cursor:pointer; overflow:hidden; transition:border-color .15s; padding:12px; }
+  .drop.over { border-color: var(--accent); }
+  .drop img { max-width:100%; max-height:360px; border-radius:8px; display:block; }
+  .opt { width:100%; margin-top:12px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--text); font:inherit; }
+  button.go { width:100%; margin-top:12px; padding:13px; border:0; border-radius:10px; background:var(--accent); color:var(--accent-text);
+              font:600 16px inherit; font-family:inherit; cursor:pointer; }
+  button.go:disabled { opacity:.45; cursor:not-allowed; }
+  #result { margin-top:24px; text-align:center; }
+  .loading { padding:36px 0; color:var(--muted); }
+  .hourglass { width:56px; height:56px; animation: flip 1.6s ease-in-out infinite; }
+  @keyframes flip { 0%{transform:rotate(0)} 70%{transform:rotate(0)} 100%{transform:rotate(180deg)} }
+  @media (prefers-reduced-motion: reduce) { .hourglass { animation:none; } }
+  #out { max-width:100%; border-radius:12px; border:1px solid var(--line); }
+  .err { color:var(--err); padding:12px; border:1px solid var(--err); border-radius:10px; text-align:left; }
+  a.dl { display:inline-block; margin-top:12px; color:var(--accent); font-weight:600; text-decoration:none; }
+  details { margin-top:16px; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; }
+  summary { cursor:pointer; color:var(--muted); }
+  dl { margin:10px 0 0; } dt { font-weight:600; margin-top:8px; } dd { margin:0; color:var(--muted); word-break:break-word; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dựng lại quảng cáo</h1>
+
+  <label class="drop" id="drop" for="file" tabindex="0">
+    <span id="hint">Kéo ảnh quảng cáo vào đây, bấm để chọn, hoặc dán ảnh (Ctrl+V)</span>
+    <img id="preview" alt="Ảnh quảng cáo đã chọn" hidden>
+  </label>
+  <input id="file" type="file" accept="image/*" hidden>
+
+  <input class="opt" id="product" type="text" maxlength="120" placeholder="Sản phẩm mới (tùy chọn, bỏ trống để AI tự nghĩ)">
+  <button class="go" id="go" disabled>Generate</button>
+
+  <section id="result" aria-live="polite" hidden></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const drop = $("drop"), file = $("file"), preview = $("preview"), hint = $("hint"), go = $("go"), result = $("result");
+let current = null;
+
+function setFile(f) {
+  if (!f || !f.type.startsWith("image/")) return;
+  current = f;
+  preview.src = URL.createObjectURL(f);
+  preview.hidden = false; hint.hidden = true; go.disabled = false;
+}
+file.addEventListener("change", () => setFile(file.files[0]));
+["dragenter","dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", ev => setFile(ev.dataTransfer.files[0]));
+document.addEventListener("paste", ev => { const it = [...ev.clipboardData.items].find(i => i.type.startsWith("image/")); if (it) setFile(it.getAsFile()); });
+
+const HOURGLASS = `<svg class="hourglass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M6 2h12M6 22h12M7 2v4.5a5 5 0 0 0 2 4l1 1.5-1 1.5a5 5 0 0 0-2 4V22M17 2v4.5a5 5 0 0 1-2 4L14 12l1 1.5a5 5 0 0 1 2 4V22"/></svg>`;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const row = (k, v) => (v && String(v).length) ? `<dt>${k}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : v)}</dd>` : "";
+
+go.addEventListener("click", async () => {
+  if (!current) return;
+  go.disabled = true;
+  result.hidden = false;
+  result.innerHTML = `<div class="loading">${HOURGLASS}<p>Đang phân tích ảnh và vẽ quảng cáo mới… thường mất khoảng 20 đến 60 giây.</p></div>`;
+  const fd = new FormData();
+  fd.append("image", current);
+  fd.append("product", $("product").value);
+  try {
+    const r = await fetch("/api/generate", { method: "POST", body: fd });
+    const data = await r.json().catch(() => ({ error: "Máy chủ trả về dữ liệu không đọc được." }));
+    if (!r.ok || data.error) throw new Error(data.error || "Có lỗi xảy ra.");
+    const a = data.analysis, n = data.new_ad, src = "data:image/png;base64," + data.image_b64;
+    result.innerHTML = `
+      <img id="out" src="${src}" alt="Quảng cáo mới do AI tạo">
+      <div><a class="dl" href="${src}" download="quang_cao_moi.png">Tải ảnh về</a></div>
+      <details><summary>Chi tiết phân tích và prompt (${data.seconds} giây)</summary><dl>
+        ${row("Khung giữ lại: chủ đề", a.topic)}${row("Cảm xúc", a.sentiment)}${row("Chiến thuật", a.strategy)}${row("Hành động", a.action_group)}
+        ${row("Thương hiệu mới", n.brand)}${row("Sản phẩm mới", n.product)}${row("Tiêu đề", n.headline)}${row("Nội dung", n.body)}${row("Nút", n.cta)}
+        ${row("Bố cục gợi ý", n.layout)}${row("Prompt vẽ ảnh", n.image_prompt_en)}${row("Ghi chú", data.notes)}${row("Mô hình đã dùng", data.models)}
+        ${data.text_overlaid ? "" : row("Chữ", "Chữ do mô hình tự vẽ hoặc không tìm thấy font để chèn chữ.")}
+      </dl></details>`;
+  } catch (e) {
+    result.innerHTML = `<div class="err" role="alert">${esc(e.message)}</div>`;
+  } finally {
+    go.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
